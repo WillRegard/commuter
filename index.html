@@ -1,0 +1,228 @@
+<title>Commuter Line</title>
+<meta name="claude:search" content="A mobile-friendly train timetable for a commuter line between Adamstown and Dublin (Heuston and Grand Canal Dock). Pick direction, Dublin station and day to see the next train with a countdown and the full list of departures. Also known as a train times or departure board page.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one narrow column. Controls on top, a "next train" board, then the full departure list. */
+:root{
+  --bg:#EEF2EF; --card:#FFFFFF; --fg:#13211B; --muted:#5B6B63; --line:#D5DDD8;
+  --accent:#0E6B4D; --accent-fg:#FFFFFF; --soft:#DCEBE4;
+  --signal:#B86E00; --signal-bg:#FFF0D2;
+  --board:#10241C; --board-fg:#F2F7F4; --board-muted:#9DB5A9; --board-amber:#FFC24D;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-time:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0B130F; --card:#13201A; --fg:#E8F0EB; --muted:#93A79C; --line:#25382F;
+  --accent:#4FC59A; --accent-fg:#06150E; --soft:#1B3328;
+  --signal:#FFC24D; --signal-bg:#33280F;
+  --board:#06100B; --board-fg:#F2F7F4; --board-muted:#8AA398; --board-amber:#FFC24D;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0B130F; --card:#13201A; --fg:#E8F0EB; --muted:#93A79C; --line:#25382F;
+  --accent:#4FC59A; --accent-fg:#06150E; --soft:#1B3328;
+  --signal:#FFC24D; --signal-bg:#33280F;
+  --board:#06100B; --board-fg:#F2F7F4; --board-muted:#8AA398; --board-amber:#FFC24D;
+  color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:16px;line-height:1.4;
+  padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:1.5rem;font-weight:600;margin:0;letter-spacing:-.01em}
+.sub{margin:2px 0 0;color:var(--muted);font-size:.875rem}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+.controls{display:flex;flex-direction:column;gap:12px}
+.group{display:flex;flex-direction:column;gap:6px}
+.label{font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.seg button{min-height:44px;padding:8px 6px;border:0;border-radius:9px;background:transparent;font-weight:500;font-size:.9375rem;min-width:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);font-weight:600}
+.today-dot{font-size:.6875rem;font-weight:500;display:block;opacity:.8;line-height:1.1}
+
+.board{background:var(--board);color:var(--board-fg);border-radius:16px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:10px}
+.board .kicker{font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--board-muted)}
+.board .big{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.board .time{font-family:var(--font-time);font-weight:600;font-size:3rem;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.board .eta{font-family:var(--font-time);font-weight:600;font-size:1.125rem;color:var(--board-amber)}
+.board .route{color:var(--board-muted);font-size:.9375rem}
+.board .route b{color:var(--board-fg);font-weight:600}
+.board .none{font-size:1.25rem;font-weight:600}
+
+.listhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.link{border:0;background:none;color:var(--accent);font-weight:600;font-size:.875rem;min-height:44px;padding:0 4px}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+li.t{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+li.t.past{opacity:.5}
+li.t.next{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.t .tm{font-family:var(--font-time);font-weight:600;font-size:1.25rem;font-variant-numeric:tabular-nums}
+.t .mid{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;color:var(--muted);font-size:.75rem}
+.t .rail{width:100%;height:2px;background:var(--line);position:relative;border-radius:1px}
+.t .rail::before,.t .rail::after{content:"";position:absolute;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.t .rail::before{left:0}.t .rail::after{right:0}
+.t .arr{text-align:right}
+.t .arr .tm{display:block}
+.t .where{font-size:.75rem;color:var(--muted)}
+.tags{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--fg)}
+.tag.chg{background:var(--signal-bg);color:var(--signal)}
+.tag.next{background:var(--accent);color:var(--accent-fg)}
+.empty{padding:20px;text-align:center;color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:12px}
+.foot{font-size:.8125rem;color:var(--muted);margin:0}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Commuter Line</h1>
+    <p class="sub" id="now">Adamstown and Dublin</p>
+  </header>
+
+  <section class="controls" aria-label="Choose your trip">
+    <div class="group">
+      <span class="label" id="l-dir">Direction</span>
+      <div class="seg" id="seg-dir" role="group" aria-labelledby="l-dir"></div>
+    </div>
+    <div class="group">
+      <span class="label" id="l-hub">Terminus</span>
+      <div class="seg" id="seg-hub" role="group" aria-labelledby="l-hub"></div>
+    </div>
+    <div class="group">
+      <span class="label" id="l-day">Day</span>
+      <div class="seg" id="seg-day" role="group" aria-labelledby="l-day"></div>
+    </div>
+  </section>
+
+  <section class="board" id="board" aria-live="polite"></section>
+
+  <section>
+    <div class="listhead">
+      <span class="label" id="count"></span>
+      <button class="link" id="toggle" type="button" hidden></button>
+    </div>
+    <ul id="list"></ul>
+  </section>
+
+  </div>
+
+<script>
+const DATA = [["A","H","06:22","06:42","S",0],["A","G","06:31","07:20","F",0],["A","G","06:51","07:31","F",0],["A","H","06:58","07:18","S",0],["A","G","07:19","08:03","F",0],["A","H","07:30","07:44","F",0],["A","G","07:40","08:23","F",0],["A","H","07:56","08:16","F",0],["A","H","08:08","08:28","S",0],["A","G","08:23","09:03","F",0],["A","H","08:31","08:52","U",0],["A","H","08:34","08:52","F",0],["A","G","08:39","09:22","F",0],["A","H","09:03","09:24","S",0],["A","G","09:30","10:13","F",0],["A","H","09:49","10:08","F",0],["A","H","10:12","10:35","S",0],["A","G","10:40","11:23","F",0],["A","H","10:48","11:07","F",0],["A","H","11:16","11:37","S",0],["A","H","11:22","11:42","U",0],["A","G","11:40","12:23","F",0],["A","H","11:56","12:15","F",0],["A","H","12:16","12:37","S",0],["A","H","12:21","12:41","U",0],["A","G","12:40","13:23","F",0],["A","H","12:49","13:12","F",0],["A","H","13:18","13:38","U",0],["A","H","13:21","13:43","S",0],["A","G","13:40","14:23","F",0],["A","H","13:47","14:06","F",0],["A","H","14:16","14:37","S",0],["A","G","14:40","15:23","F",0],["A","H","14:47","15:06","F",0],["A","H","15:18","15:39","U",0],["A","H","15:19","15:39","S",0],["A","G","15:40","16:23","F",0],["A","H","15:48","16:07","F",0],["A","G","16:00","16:47","F",1],["A","H","16:16","16:38","S",0],["A","G","16:40","17:23","F",0],["A","G","17:10","17:57","F",1],["A","H","17:16","17:37","S",0],["A","H","17:17","17:38","U",0],["A","G","17:35","18:17","F",1],["A","H","18:16","18:37","S",0],["A","G","18:57","19:36","F",0],["A","H","19:16","19:37","S",0],["A","H","19:22","19:42","U",0],["A","G","19:47","20:25","F",0],["A","H","20:16","20:37","S",0],["A","G","20:47","21:25","F",0],["A","H","21:21","21:41","U",0],["A","H","21:25","21:45","F",0],["A","G","21:47","22:25","F",0],["A","H","22:23","22:43","S",0],["A","G","22:47","23:26","F",0],["A","H","23:22","23:42","S",0],["D","H","06:32","06:51","F",0],["D","H","07:23","07:42","S",0],["D","H","08:20","08:39","S",0],["D","G","08:31","09:15","F",0],["D","H","09:05","09:24","U",0],["D","H","09:20","09:39","S",0],["D","G","09:11","09:53","F",0],["D","G","09:31","10:15","F",0],["D","H","10:20","10:39","S",0],["D","H","10:37","10:56","F",0],["D","H","10:50","11:09","U",0],["D","G","10:30","11:13","F",0],["D","H","11:20","11:39","S",0],["D","H","11:37","11:56","F",0],["D","G","11:30","12:13","F",0],["D","H","12:15","12:34","S",0],["D","H","12:37","12:56","F",0],["D","H","12:50","13:09","U",0],["D","G","12:30","13:13","F",0],["D","H","13:20","13:39","S",0],["D","H","13:37","13:56","F",0],["D","G","13:30","14:14","F",0],["D","H","14:15","14:34","S",0],["D","H","14:37","14:56","F",0],["D","H","14:50","15:09","U",0],["D","G","14:30","15:14","F",0],["D","H","15:25","15:44","S",0],["D","G","15:30","16:13","F",0],["D","H","16:20","16:39","S",0],["D","G","16:04","16:47","F",1],["D","H","16:50","17:09","U",0],["D","G","16:28","17:12","F",0],["D","G","16:39","17:26","F",1],["D","G","16:54","17:41","F",1],["D","H","17:27","17:47","S",0],["D","G","17:29","18:12","F",0],["D","H","18:05","18:24","F",0],["D","G","17:59","18:42","F",1],["D","H","18:25","18:46","S",0],["D","G","18:19","19:07","F",1],["D","H","18:57","19:16","U",0],["D","G","18:40","19:23","F",0],["D","H","19:08","19:27","F",0],["D","G","19:10","19:58","F",0],["D","H","19:45","20:04","S",0],["D","G","19:47","20:31","F",0],["D","H","20:20","20:39","S",0],["D","H","20:20","20:39","U",0],["D","G","20:30","21:14","F",0],["D","H","21:05","21:24","S",0],["D","G","21:30","22:13","F",0],["D","H","22:10","22:29","S",0],["D","G","22:30","23:13","F",0],["D","H","23:10","23:29","S",0],["D","G","23:30","00:13","F",0]];
+const HUBS = {H:"Heuston", G:"Grand Canal Dock"};
+const DAYS = [["wk","Mon–Fri"],["sat","Saturday"],["sun","Sunday"]];
+const DAYNAME = {wk:"weekdays", sat:"Saturday", sun:"Sunday"};
+const state = {dir:"A", hub:"H", day:"wk", showPast:false};
+
+try{
+  const s = JSON.parse(localStorage.getItem("commuter-line")||"{}");
+  if(s.dir==="A"||s.dir==="D") state.dir=s.dir;
+  if(s.hub==="H"||s.hub==="G"||s.hub==="B") state.hub=s.hub;
+}catch(e){}
+function save(){ try{ localStorage.setItem("commuter-line",JSON.stringify({dir:state.dir,hub:state.hub})); }catch(e){} }
+
+const tm = s => { const [h,m]=s.split(":").map(Number); return h*60+m; };
+const run = t => (tm(t[3]) - tm(t[2]) + 1440) % 1440;
+
+function clock(){
+  const parts = new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Dublin",weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date());
+  const get = k => parts.find(p=>p.type===k).value;
+  const wd = get("weekday");
+  return {wd, min:(Number(get("hour"))%24)*60+Number(get("minute")), hh:get("hour"), mm:get("minute")};
+}
+const keyOf = wd => wd==="Sun"?"sun":wd==="Sat"?"sat":"wk";
+const nextKey = wd => wd==="Fri"?"sat":wd==="Sat"?"sun":"wk";
+
+function trains(day){
+  const ok = day==="wk" ? ["F","S"] : day==="sat" ? ["S"] : ["U"];
+  return DATA.filter(t=>t[0]===state.dir && (state.hub==="B"||t[1]===state.hub) && ok.includes(t[4])).sort((a,b)=>tm(a[2])-tm(b[2]));
+}
+const hubName = t => t ? HUBS[t[1]] : (state.hub==="B" ? "Dublin" : HUBS[state.hub]);
+const from = t => state.dir==="A" ? "Adamstown" : hubName(t);
+const to = t => state.dir==="A" ? hubName(t) : "Adamstown";
+const routeOf = t => `<b>${from(t)}</b> → <b>${to(t)}</b>`;
+
+const el = id => document.getElementById(id);
+function seg(id, items, current, onPick){
+  const box = el(id); box.innerHTML="";
+  items.forEach(([val,label,note])=>{
+    const b = document.createElement("button");
+    b.type="button"; b.setAttribute("aria-pressed", String(val===current));
+    b.innerHTML = label + (note?`<span class="today-dot">${note}</span>`:"");
+    b.addEventListener("click",()=>onPick(val));
+    box.appendChild(b);
+  });
+}
+
+function trainRow(t, cls, tag){
+  const li = document.createElement("li");
+  li.className = "t "+cls;
+  const d = run(t);
+  li.innerHTML = `<span class="tm">${t[2]}</span>
+    <span class="mid"><span class="rail"></span><span>${d} min</span></span>
+    <span class="arr"><span class="tm">${t[3]}</span></span>`;
+  const tags = [];
+  if(tag) tags.push(`<span class="tag next">${tag}</span>`);
+  if(state.hub==="B") tags.push(`<span class="tag">${state.dir==="A"?"To":"From"} ${HUBS[t[1]]}</span>`);
+  if(t[5]) tags.push(`<span class="tag chg">Change at Connolly</span>`);
+  if(tags.length){ const d2=document.createElement("div"); d2.className="tags"; d2.innerHTML=tags.join(""); li.appendChild(d2); }
+  return li;
+}
+
+function render(){
+  const c = clock();
+  const today = keyOf(c.wd);
+  el("now").textContent = `${c.wd} ${c.hh}:${c.mm}`;
+
+  seg("seg-dir",[["A","Adamstown → Dublin"],["D","Dublin → Adamstown"]],state.dir,v=>{state.dir=v;save();render();});
+  seg("seg-hub",[["H","Heuston"],["G","Grand Canal Dock"],["B","Both"]],state.hub,v=>{state.hub=v;save();render();});
+  seg("seg-day",DAYS.map(([k,l])=>[k,l,k===today?"Today":""]),state.day,v=>{state.day=v;state.showPast=false;render();});
+
+  const list = trains(state.day);
+  const isToday = state.day===today;
+  const nextIdx = isToday ? list.findIndex(t=>tm(t[2])>=c.min) : 0;
+  const board = el("board");
+  const route = routeOf(null);
+
+  if(!list.length){
+    board.innerHTML = `<span class="kicker">${DAYNAME[state.day]}</span><span class="none">No trains for this trip</span><span class="route">${route}</span>`;
+  }else if(isToday && nextIdx===-1){
+    const tk = nextKey(c.wd); const first = trains(tk)[0];
+    board.innerHTML = `<span class="kicker">Today</span><span class="none">No more trains today</span>` +
+      (first?`<span class="route">First train tomorrow: <b>${first[2]}</b> · ${routeOf(first)}</span>`:`<span class="route">${route}</span>`);
+  }else{
+    const t = list[nextIdx];
+    let eta = "";
+    if(isToday){ const m = tm(t[2])-c.min; eta = m<=0 ? "Due now" : m<60 ? `in ${m} min` : `in ${Math.floor(m/60)} h ${m%60} min`; }
+    board.innerHTML = `<span class="kicker">${isToday?"Next train":"First train · "+DAYNAME[state.day]}</span>
+      <div class="big"><span class="time">${t[2]}</span><span class="eta">${eta}</span></div>
+      <span class="route">${routeOf(t)}</span>
+      <span class="route">Arrives <b>${t[3]}</b> · ${run(t)} min${t[5]?" · <b>Change at Connolly</b>":""}</span>`;
+  }
+
+  const ul = el("list"); ul.innerHTML="";
+  const pastCount = isToday ? (nextIdx===-1 ? list.length : nextIdx) : 0;
+  const shown = list.map((t,i)=>({t,i})).filter(({i})=>state.showPast || !isToday || i>=pastCount);
+  if(!list.length){
+    el("count").textContent = "";
+    ul.innerHTML = `<li class="empty">No ${DAYNAME[state.day]} service listed for ${from()} to ${to()}.</li>`;
+  }else{
+    el("count").textContent = isToday
+      ? `${list.length-pastCount} of ${list.length} trains left today`
+      : `${list.length} trains · ${DAYNAME[state.day]}`;
+    if(!shown.length) ul.innerHTML = `<li class="empty">That was the last train today.</li>`;
+    shown.forEach(({t,i})=>{
+      const past = isToday && i<pastCount;
+      ul.appendChild(trainRow(t, past?"past":(isToday&&i===nextIdx?"next":""), isToday&&i===nextIdx?"Next":""));
+    });
+  }
+  const tg = el("toggle");
+  tg.hidden = !(isToday && pastCount>0);
+  tg.textContent = state.showPast ? "Hide earlier trains" : `Show ${pastCount} earlier`;
+  tg.onclick = ()=>{state.showPast=!state.showPast;render();};
+}
+
+state.day = keyOf(clock().wd);
+render();
+setInterval(render, 20000);
+</script>
