@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Commuter Line">
+<meta name="theme-color" content="#0F2D31">
+<style>:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}</style>
+<title>Commuter Line</title>
+<meta name="claude:search" content="A mobile-first train timetable for a commuter line between Adamstown and Dublin (Heuston and Grand Canal Dock). Swap direction, pick the station, see the next train with a live countdown ring, browse trains grouped by hour, and find the latest train that arrives by a chosen time. Works like a departure board or train app. The accent colour changes with the direction of travel.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one column on phones (trip controls, next-train board, planner, hour chart, list).
+   From 880px up the controls and board stay on the left and the chart and list scroll on the right. */
+__TOKENS__
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%;
+  padding-block:16px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+.wrap{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent-ink);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.label{font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.link{border:0;background:none;color:var(--accent-ink);font-weight:600;font-size:.875rem;min-height:44px;padding:0 6px}
+
+/* top bar */
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+h1{font-size:1.375rem;font-weight:600;margin:0;letter-spacing:-.01em;white-space:nowrap}
+.switch{display:inline-flex;align-items:center;gap:8px;flex:none;min-height:44px;padding:0 14px 0 10px;border:1px solid var(--line);background:var(--card);border-radius:999px;font-size:.875rem;font-weight:500}
+.switch .track{width:34px;height:20px;border-radius:999px;background:var(--muted);position:relative}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--card);transition:transform .15s}
+.switch[aria-checked="true"] .track{background:var(--accent-ink)}
+.switch[aria-checked="true"] .track::after{transform:translateX(14px)}
+
+/* layout */
+.layout{display:grid;gap:16px;align-items:start}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.controls{display:flex;flex-direction:column;gap:14px}
+.group{display:flex;flex-direction:column;gap:6px}
+@media (min-width:880px){
+  .layout{grid-template-columns:400px minmax(0,1fr);gap:28px}
+  .side{position:sticky;top:16px}
+}
+
+/* trip card */
+.route{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 14px 14px 16px}
+.rline{display:flex;flex-direction:column;align-items:center;align-self:stretch;padding:8px 0}
+.rline i{display:block;width:14px;height:14px;border-radius:50%;border:3px solid var(--accent-ink);background:var(--card);flex:none}
+.rline i:last-child{background:var(--accent-ink)}
+.rline span{flex:1;width:3px;min-height:20px;margin:3px 0;border-radius:2px;background:var(--accent-ink);opacity:.35}
+.rnames{display:flex;flex-direction:column;gap:14px;min-width:0}
+.rn small{display:block;font-size:.6875rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.rn b{display:block;font-size:1.25rem;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
+.rn em{display:block;font-style:normal;font-size:.8125rem;color:var(--muted)}
+.swap{width:52px;height:52px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;flex:none}
+.swap svg{transition:transform .35s}
+.swap.spin svg{transform:rotate(180deg)}
+
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.seg button{min-height:44px;padding:8px 6px;border:0;border-radius:9px;background:transparent;font-weight:500;font-size:.9375rem;min-width:0}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);font-weight:600}
+.seg small{display:block;font-size:.6875rem;font-weight:500;opacity:.8;line-height:1.1}
+
+/* next train board */
+.board{position:relative;overflow:hidden;background:var(--board);color:var(--board-fg);border-radius:20px;padding:18px 18px 28px;display:flex;flex-direction:column;gap:14px}
+.board::after{content:"";position:absolute;left:0;right:0;bottom:0;height:12px;
+  background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--board-fg) 18%,transparent) 0 3px,transparent 3px 11px);
+  border-top:2px solid color-mix(in srgb,var(--board-fg) 22%,transparent)}
+.btop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.kicker{font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--board-muted);display:flex;align-items:center}
+.pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--board-amber);margin-right:8px;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+.stat{font-size:.75rem;font-weight:600;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--board-fg) 12%,transparent);color:var(--board-fg)}
+.board[data-urg="soon"] .stat,.board[data-urg="now"] .stat{background:var(--warn);color:#2A1A00}
+.bmain{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bl{min-width:0;display:flex;flex-direction:column;gap:6px;animation:rise .35s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+.time{font-family:var(--font-time);font-weight:600;font-size:3.25rem;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.rt{color:var(--board-muted);font-size:.9375rem}
+.rt b{color:var(--board-fg);font-weight:600}
+.ring{position:relative;width:104px;height:104px;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:7;stroke-linecap:round}
+.ring .rt-track{stroke:color-mix(in srgb,var(--board-fg) 16%,transparent)}
+.ring .rt-prog{stroke:var(--board-amber);stroke-dasharray:263.9;transition:stroke-dashoffset 1s linear,stroke .3s}
+.board[data-urg="soon"] .rt-prog,.board[data-urg="now"] .rt-prog{stroke:var(--warn)}
+.ringc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.ringc b{font-family:var(--font-time);font-weight:600;font-size:1.25rem;font-variant-numeric:tabular-nums}
+.ringc small{font-size:.625rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--board-muted)}
+.then{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--board-muted);font-size:.875rem}
+.chip{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid color-mix(in srgb,var(--board-fg) 28%,transparent);background:transparent;color:var(--board-fg);font-family:var(--font-time);font-weight:600;font-size:.9375rem}
+.bnone{font-size:1.375rem;font-weight:600;line-height:1.2}
+.bbtn{align-self:flex-start;min-height:44px;padding:0 16px;border:0;border-radius:999px;background:var(--board-amber);color:var(--board);font-weight:600}
+
+/* arrive-by planner */
+.planner{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.prow{display:flex;align-items:center;gap:8px}
+input[type="time"]{font:inherit;font-family:var(--font-time);font-weight:600;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg)}
+.by-out{margin:0;font-size:.9375rem;color:var(--muted)}
+.by-out b{color:var(--fg);font-weight:600}
+
+/* hour chart */
+.tl{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 14px 10px}
+.tlhead{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.hint{font-size:.75rem;color:var(--muted)}
+.bars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;align-items:end;height:68px;margin-top:12px}
+.bar{height:100%;display:flex;align-items:flex-end;border:0;background:none;padding:0;min-width:0}
+.bar i{display:block;width:100%;border-radius:4px 4px 2px 2px;background:var(--accent-ink)}
+.bar.past i{opacity:.28}
+.bar.now i{background:var(--accent);box-shadow:0 0 0 2px var(--accent-ink)}
+.bar.none i{opacity:.18}
+.axis{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;margin-top:6px;font-family:var(--font-time);font-size:.6875rem;color:var(--muted)}
+.axis span{text-align:center;white-space:nowrap}
+
+/* list */
+.listbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.lbtns{display:flex;align-items:center;gap:6px}
+.pill{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:.875rem;font-weight:500}
+.pill[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:var(--accent-fg);font-weight:600}
+.hg{margin-top:4px}
+.hg h3{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;margin:0;padding:10px 2px 8px;background:var(--bg);font-family:var(--font-time);font-weight:600;font-size:.8125rem;letter-spacing:.06em;color:var(--muted)}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+li.t{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+li.t.past{opacity:.5}
+li.t.next{border-color:var(--accent-ink);box-shadow:0 0 0 2px var(--accent-ink)}
+li.t.pick{border:2px dashed var(--accent-ink);padding:11px 13px}
+li.t.flash{animation:flash 1.4s ease-out}
+@keyframes flash{from{background:var(--soft)}}
+.tm{font-family:var(--font-time);font-weight:600;font-size:1.25rem;font-variant-numeric:tabular-nums}
+.mid{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;color:var(--muted);font-size:.75rem}
+.rail{width:100%;height:2px;background:var(--line);position:relative;border-radius:1px}
+.rail::before,.rail::after{content:"";position:absolute;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--accent-ink)}
+.rail::before{left:0}.rail::after{right:0}
+.tags{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--fg)}
+.tag.chg{background:var(--signal-bg);color:var(--signal)}
+.tag.on{background:var(--accent);color:var(--accent-fg)}
+.empty{padding:22px;text-align:center;color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:14px}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><rect x="4" y="2" width="24" height="24" rx="7" fill="var(--accent)"/><rect x="8" y="6" width="16" height="9" rx="2.5" fill="var(--accent-fg)"/><circle cx="11" cy="20" r="2" fill="var(--accent-fg)"/><circle cx="21" cy="20" r="2" fill="var(--accent-fg)"/><path d="M9 26l-3 4M23 26l3 4" stroke="var(--accent-ink)" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <h1>Commuter Line</h1>
+    </div>
+    <button class="switch" id="live" type="button" role="switch" aria-checked="true"><span class="track" aria-hidden="true"></span><span>Today view</span></button>
+  </header>
+
+  <div class="layout">
+    <div class="col side">
+      <section class="controls" aria-label="Choose your trip">
+        <div class="route" id="route"></div>
+        <div class="group">
+          <span class="label" id="l-hub">Arriving at</span>
+          <div class="seg" id="seg-hub" role="group" aria-labelledby="l-hub"></div>
+        </div>
+        <div class="group">
+          <span class="label" id="l-day">Day</span>
+          <div class="seg" id="seg-day" role="group" aria-labelledby="l-day"></div>
+        </div>
+      </section>
+
+      <section class="board" id="board" hidden></section>
+
+      <section class="planner" aria-label="Arrive by">
+        <label class="label" for="by">Arrive by</label>
+        <div class="prow">
+          <input id="by" type="time">
+          <button class="link" id="by-clear" type="button" hidden>Clear</button>
+        </div>
+        <p class="by-out" id="by-out"></p>
+      </section>
+    </div>
+
+    <div class="col main">
+      <section class="tl" id="tl" hidden>
+        <div class="tlhead"><span class="label">Trains per hour</span><span class="hint">Tap an hour to jump</span></div>
+        <div class="bars" id="bars"></div>
+        <div class="axis" id="axis" aria-hidden="true"></div>
+      </section>
+      <div class="listbar">
+        <span class="label" id="count"></span>
+        <span class="lbtns">
+          <button class="pill" id="direct" type="button" aria-pressed="false">Direct only</button>
+          <button class="link" id="toggle" type="button" hidden></button>
+        </span>
+      </div>
+      <div id="list"></div>
+    </div>
+  </div>
+  <p class="sr" id="sr" aria-live="polite"></p>
+</div>
+
+<script>
+const DATA = [["A","H","06:22","06:42","S",0],["A","G","06:31","07:20","F",0],["A","G","06:51","07:31","F",0],["A","H","06:58","07:18","S",0],["A","G","07:19","08:03","F",0],["A","H","07:30","07:44","F",0],["A","G","07:40","08:23","F",0],["A","H","07:56","08:16","F",0],["A","H","08:08","08:28","S",0],["A","G","08:23","09:03","F",0],["A","H","08:31","08:52","U",0],["A","H","08:34","08:52","F",0],["A","G","08:39","09:22","F",0],["A","H","09:03","09:24","S",0],["A","G","09:30","10:13","F",0],["A","H","09:49","10:08","F",0],["A","H","10:12","10:35","S",0],["A","G","10:40","11:23","F",0],["A","H","10:48","11:07","F",0],["A","H","11:16","11:37","S",0],["A","H","11:22","11:42","U",0],["A","G","11:40","12:23","F",0],["A","H","11:56","12:15","F",0],["A","H","12:16","12:37","S",0],["A","H","12:21","12:41","U",0],["A","G","12:40","13:23","F",0],["A","H","12:49","13:12","F",0],["A","H","13:18","13:38","U",0],["A","H","13:21","13:43","S",0],["A","G","13:40","14:23","F",0],["A","H","13:47","14:06","F",0],["A","H","14:16","14:37","S",0],["A","G","14:40","15:23","F",0],["A","H","14:47","15:06","F",0],["A","H","15:18","15:39","U",0],["A","H","15:19","15:39","S",0],["A","G","15:40","16:23","F",0],["A","H","15:48","16:07","F",0],["A","G","16:00","16:47","F",1],["A","H","16:16","16:38","S",0],["A","G","16:40","17:23","F",0],["A","G","17:10","17:57","F",1],["A","H","17:16","17:37","S",0],["A","H","17:17","17:38","U",0],["A","G","17:35","18:17","F",1],["A","H","18:16","18:37","S",0],["A","G","18:57","19:36","F",0],["A","H","19:16","19:37","S",0],["A","H","19:22","19:42","U",0],["A","G","19:47","20:25","F",0],["A","H","20:16","20:37","S",0],["A","G","20:47","21:25","F",0],["A","H","21:21","21:41","U",0],["A","H","21:25","21:45","F",0],["A","G","21:47","22:25","F",0],["A","H","22:23","22:43","S",0],["A","G","22:47","23:26","F",0],["A","H","23:22","23:42","S",0],["D","H","06:32","06:51","F",0],["D","H","07:23","07:42","S",0],["D","H","08:20","08:39","S",0],["D","G","08:31","09:15","F",0],["D","H","09:05","09:24","U",0],["D","H","09:20","09:39","S",0],["D","G","09:11","09:53","F",0],["D","G","09:31","10:15","F",0],["D","H","10:20","10:39","S",0],["D","H","10:37","10:56","F",0],["D","H","10:50","11:09","U",0],["D","G","10:30","11:13","F",0],["D","H","11:20","11:39","S",0],["D","H","11:37","11:56","F",0],["D","G","11:30","12:13","F",0],["D","H","12:15","12:34","S",0],["D","H","12:37","12:56","F",0],["D","H","12:50","13:09","U",0],["D","G","12:30","13:13","F",0],["D","H","13:20","13:39","S",0],["D","H","13:37","13:56","F",0],["D","G","13:30","14:14","F",0],["D","H","14:15","14:34","S",0],["D","H","14:37","14:56","F",0],["D","H","14:50","15:09","U",0],["D","G","14:30","15:14","F",0],["D","H","15:25","15:44","S",0],["D","G","15:30","16:13","F",0],["D","H","16:20","16:39","S",0],["D","G","16:04","16:47","F",1],["D","H","16:50","17:09","U",0],["D","G","16:28","17:12","F",0],["D","G","16:39","17:26","F",1],["D","G","16:54","17:41","F",1],["D","H","17:27","17:47","S",0],["D","G","17:29","18:12","F",0],["D","H","18:05","18:24","F",0],["D","G","17:59","18:42","F",1],["D","H","18:25","18:46","S",0],["D","G","18:19","19:07","F",1],["D","H","18:57","19:16","U",0],["D","G","18:40","19:23","F",0],["D","H","19:08","19:27","F",0],["D","G","19:10","19:58","F",0],["D","H","19:45","20:04","S",0],["D","G","19:47","20:31","F",0],["D","H","20:20","20:39","S",0],["D","H","20:20","20:39","U",0],["D","G","20:30","21:14","F",0],["D","H","21:05","21:24","S",0],["D","G","21:30","22:13","F",0],["D","H","22:10","22:29","S",0],["D","G","22:30","23:13","F",0],["D","H","23:10","23:29","S",0],["D","G","23:30","00:13","F",0]];
+const HUBS = {H:"Heuston", G:"Grand Canal Dock"};
+const DAYS = [["wk","Mon–Fri"],["sat","Saturday"],["sun","Sunday"]];
+const DAYNAME = {wk:"weekdays", sat:"Saturday", sun:"Sunday"};
+const RC = 263.9;
+const state = {dir:"A", hub:"H", day:"wk", live:true, direct:false, showPast:false, by:"", lastToday:null};
+
+try{
+  const s = JSON.parse(localStorage.getItem("commuter-line")||"{}");
+  if(s.dir==="A"||s.dir==="D") state.dir=s.dir;
+  if(s.hub==="H"||s.hub==="G"||s.hub==="B") state.hub=s.hub;
+  if(s.live===false) state.live=false;
+  if(s.direct===true) state.direct=true;
+}catch(e){}
+function save(){ try{ localStorage.setItem("commuter-line",JSON.stringify({dir:state.dir,hub:state.hub,live:state.live,direct:state.direct})); }catch(e){} }
+
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,"0");
+const tm = s => { const [h,m]=s.split(":").map(Number); return h*60+m; };
+const run = t => (tm(t[3]) - tm(t[2]) + 1440) % 1440;
+const reduce = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function clock(){
+  const parts = new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Dublin",weekday:"short",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}).formatToParts(new Date());
+  const g = k => parts.find(p=>p.type===k).value;
+  const h = Number(g("hour"))%24, m = Number(g("minute")), s = Number(g("second"));
+  return {wd:g("weekday"), h, m, s, min:h*60+m, sec:(h*60+m)*60+s};
+}
+const keyOf = wd => wd==="Sun"?"sun":wd==="Sat"?"sat":"wk";
+const nextKey = wd => wd==="Fri"?"sat":wd==="Sat"?"sun":"wk";
+
+function trains(day){
+  const ok = day==="wk" ? ["F","S"] : day==="sat" ? ["S"] : ["U"];
+  return DATA.filter(t=>t[0]===state.dir && (state.hub==="B"||t[1]===state.hub) && ok.includes(t[4]) && !(state.direct && t[5]))
+    .sort((a,b)=>tm(a[2])-tm(b[2]));
+}
+const dubName = () => state.hub==="B" ? "Dublin" : HUBS[state.hub];
+const fromName = t => state.dir==="A" ? "Adamstown" : (t?HUBS[t[1]]:dubName());
+const toName = t => state.dir==="A" ? (t?HUBS[t[1]]:dubName()) : "Adamstown";
+const routeOf = t => `<b>${fromName(t)}</b> → <b>${toName(t)}</b>`;
+
+function computeCtx(){
+  const c = clock(); const today = keyOf(c.wd);
+  if(state.live && state.lastToday!==today){ state.day=today; state.showPast=false; }
+  state.lastToday = today;
+  const list = trains(state.day);
+  const isToday = state.live && state.day===today;
+  const nextIdx = isToday ? list.findIndex(t=>tm(t[2])>=c.min) : -1;
+  return {c, today, list, isToday, nextIdx};
+}
+let lastSig = "";
+const sigOf = x => [state.dir,state.hub,state.day,state.live,state.direct,state.showPast,state.by,x.nextIdx,x.today,x.isToday,x.list.length].join("|");
+const go = () => render(computeCtx());
+
+function seg(id, items, current, onPick){
+  const box = $(id); box.innerHTML="";
+  items.forEach(([val,label,note])=>{
+    const b = document.createElement("button");
+    b.type="button"; b.setAttribute("aria-pressed", String(val===current));
+    b.innerHTML = label + (note?`<small>${note}</small>`:"");
+    b.addEventListener("click",()=>onPick(val));
+    box.appendChild(b);
+  });
+}
+
+function controls(x){
+  $("l-hub").textContent = state.dir==="A" ? "Arriving at" : "Departing from";
+  const both = state.hub==="B";
+  const block = (label,name,sub) => `<div class="rn"><small>${label}</small><b>${name}</b>${sub?`<em>${sub}</em>`:""}</div>`;
+  const sub = both ? "Heuston & Grand Canal Dock" : "";
+  $("route").innerHTML = `<div class="rline"><i></i><span></span><i></i></div>
+    <div class="rnames">${block("From",fromName(null),state.dir==="D"?sub:"")}${block("To",toName(null),state.dir==="A"?sub:"")}</div>
+    <button class="swap" id="swap" type="button" aria-label="Swap direction"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M8 4L4 8M8 4l4 4M16 20V4M16 20l-4-4M16 20l4-4"/></svg></button>`;
+  const sw = $("swap");
+  sw.onclick = () => { sw.classList.toggle("spin"); state.dir = state.dir==="A"?"D":"A"; save(); go(); };
+  seg("seg-hub",[["B","Both"],["H","Heuston"],["G","Grand Canal Dock"]],state.hub,v=>{state.hub=v;save();go();});
+  seg("seg-day",DAYS.map(([k,l])=>[k,l,k===x.today&&state.live?"Today":""]),state.day,v=>{
+    state.day=v; state.showPast=false;
+    if(state.live && v!==keyOf(clock().wd)){ state.live=false; save(); }
+    go();
+  });
+  $("live").setAttribute("aria-checked", String(state.live));
+  $("direct").setAttribute("aria-pressed", String(state.direct));
+}
+
+function urgOf(secs){ return secs<=0 ? "now" : secs<=600 ? "soon" : "ok"; }
+function fmtCd(secs){
+  if(secs<3600) return Math.floor(secs/60)+":"+pad(secs%60);
+  return Math.floor(secs/3600)+"h "+pad(Math.floor((secs%3600)/60))+"m";
+}
+
+function hero(x){
+  const b = $("board");
+  b.hidden = !state.live;
+  if(!state.live) return;
+  const {list,nextIdx,c} = x;
+  if(!list.length){
+    b.removeAttribute("data-urg");
+    b.innerHTML = `<span class="kicker">${DAYNAME[state.day]}</span><span class="bnone">No trains for this trip</span><span class="rt">${routeOf(null)}</span>`;
+    return;
+  }
+  if(nextIdx===-1){
+    const first = trains(nextKey(c.wd))[0];
+    b.removeAttribute("data-urg");
+    b.innerHTML = `<span class="kicker">Today</span><span class="bnone">That was the last train today</span>` +
+      (first?`<span class="rt">First train tomorrow <b>${first[2]}</b> · ${routeOf(first)}</span>`:"") +
+      `<button class="bbtn" id="tomorrow" type="button">See tomorrow's trains</button>`;
+    $("tomorrow").onclick = () => { state.day=nextKey(clock().wd); state.live=false; state.showPast=false; save(); go(); };
+    $("sr").textContent = "No more trains today.";
+    return;
+  }
+  const t = list[nextIdx];
+  const more = list.slice(nextIdx+1, nextIdx+3);
+  b.innerHTML = `<div class="btop"><span class="kicker"><i class="pulse"></i>Next train</span><span class="stat" id="stat"></span></div>
+    <div class="bmain">
+      <div class="bl">
+        <div class="time">${t[2]}</div>
+        <div class="rt">${routeOf(t)}</div>
+        <div class="rt">Arrives <b>${t[3]}</b> · ${run(t)} min${t[5]?" · <b>Change at Connolly</b>":""}</div>
+      </div>
+      <div class="ring"><svg viewBox="0 0 104 104" aria-hidden="true"><circle class="rt-track" cx="52" cy="52" r="42"/><circle class="rt-prog" id="ringp" cx="52" cy="52" r="42"/></svg>
+        <div class="ringc"><b id="cd"></b><small>to depart</small></div></div>
+    </div>` + (more.length ? `<div class="then"><span>Then</span>${more.map((m,k)=>`<button class="chip" type="button" data-i="${nextIdx+1+k}">${m[2]}</button>`).join("")}</div>` : "");
+  b.querySelectorAll(".chip").forEach(btn=>btn.onclick=()=>{
+    const row = $("tr-"+btn.dataset.i); if(!row) return;
+    row.scrollIntoView({behavior:reduce()?"auto":"smooth",block:"center"});
+    row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash");
+  });
+  $("sr").textContent = `Next train ${t[2]}, ${fromName(t)} to ${toName(t)}.`;
+  count(x);
+}
+function count(x){
+  if(!state.live || x.nextIdx<0 || !$("cd")) return;
+  const t = x.list[x.nextIdx];
+  const secs = tm(t[2])*60 - x.c.sec;
+  const u = urgOf(secs);
+  $("board").dataset.urg = u;
+  $("cd").textContent = secs<=0 ? "Now" : fmtCd(secs);
+  const frac = Math.max(0.03, Math.min(1, 1 - Math.max(secs,0)/1800));
+  $("ringp").style.strokeDashoffset = String(RC*(1-frac));
+  $("stat").textContent = u==="now" ? "Due now" : u==="soon" ? "Leaving soon" : "Scheduled";
+}
+
+function planner(x){
+  const out = $("by-out"); $("by-clear").hidden = !state.by;
+  if(!state.by){ out.textContent = "Pick a time to find the latest train that gets you there."; return -1; }
+  const by = tm(state.by); let best = null, gone = false;
+  x.list.forEach((t,i)=>{
+    const dep = tm(t[2]); let arr = tm(t[3]); if(arr<dep) arr+=1440;
+    if(arr>by) return;
+    if(x.isToday && dep<x.c.min){ gone = true; return; }
+    if(!best || arr>best.arr || (arr===best.arr && dep>best.dep)) best = {i,t,arr,dep};
+  });
+  if(!best){
+    out.innerHTML = gone ? `Trains that arrive by <b>${state.by}</b> have already left.` : `No train gets you there by <b>${state.by}</b>.`;
+    return -1;
+  }
+  const spare = by - best.arr;
+  out.innerHTML = `<b>Take the ${best.t[2]}</b> ${state.dir==="A"?"to":"from"} ${HUBS[best.t[1]]}. It arrives ${best.t[3]}, ${spare===0?"right on time":spare+" min before "+state.by}.` +
+    (x.isToday ? ` Leaves in ${best.dep-x.c.min} min.` : "");
+  return best.i;
+}
+
+function timeline(x){
+  const box = $("tl"); const {list,isToday,c} = x;
+  if(!list.length){ box.hidden = true; return; }
+  box.hidden = false;
+  const hrs = list.map(t=>Math.floor(tm(t[2])/60));
+  const h0 = Math.min(...hrs), h1 = Math.max(...hrs);
+  const counts = {}; hrs.forEach(h=>counts[h]=(counts[h]||0)+1);
+  const max = Math.max(...Object.values(counts));
+  const nowH = isToday ? c.h : -1;
+  let bars = "", axis = "";
+  for(let h=h0; h<=h1; h++){
+    const n = counts[h]||0;
+    const cls = n===0 ? "none" : !isToday ? "" : h<nowH ? "past" : h===nowH ? "now" : "";
+    const ht = n===0 ? 5 : Math.max(18, Math.round(n/max*100));
+    bars += `<button class="bar ${cls}" type="button" data-h="${h}" ${n?"":"disabled"} aria-label="${pad(h)}:00, ${n} ${n===1?"train":"trains"}"><i style="height:${ht}%"></i></button>`;
+    axis += `<span>${h%3===0?pad(h):""}</span>`;
+  }
+  $("bars").innerHTML = bars; $("axis").innerHTML = axis;
+  $("bars").querySelectorAll(".bar").forEach(btn=>btn.onclick=()=>jump(Number(btn.dataset.h)));
+}
+function jump(h){
+  let g = $("hg-"+h);
+  if(!g){ state.showPast = true; go(); g = $("hg-"+h); }
+  if(g) g.scrollIntoView({behavior:reduce()?"auto":"smooth",block:"start"});
+}
+
+function row(t,i,cls,tags){
+  return `<li class="t ${cls}" id="tr-${i}"><span class="tm">${t[2]}</span>
+    <span class="mid"><span class="rail"></span><span>${run(t)} min</span></span>
+    <span class="tm">${t[3]}</span>${tags.length?`<div class="tags">${tags.join("")}</div>`:""}</li>`;
+}
+function listView(x,pick){
+  const {list,isToday,nextIdx} = x;
+  const pastCount = isToday ? (nextIdx===-1 ? list.length : nextIdx) : 0;
+  const filt = state.direct ? " · direct only" : "";
+  if(!list.length){
+    $("count").textContent = "";
+    $("list").innerHTML = `<div class="empty">No ${DAYNAME[state.day]} trains for ${fromName(null)} to ${toName(null)}${state.direct?" without a change":""}.</div>`;
+    $("toggle").hidden = true; return;
+  }
+  $("count").textContent = (isToday ? `${list.length-pastCount} of ${list.length} trains left today` : `${list.length} trains · ${DAYNAME[state.day]}`) + filt;
+  const groups = {};
+  list.forEach((t,i)=>{
+    if(isToday && !state.showPast && i<pastCount) return;
+    const past = isToday && i<pastCount, isNext = isToday && i===nextIdx;
+    const tags = [];
+    if(isNext) tags.push(`<span class="tag on">Next</span>`);
+    if(i===pick) tags.push(`<span class="tag on">Your train</span>`);
+    if(state.hub==="B") tags.push(`<span class="tag">${state.dir==="A"?"To":"From"} ${HUBS[t[1]]}</span>`);
+    if(t[5]) tags.push(`<span class="tag chg">Change at Connolly</span>`);
+    const h = Math.floor(tm(t[2])/60);
+    (groups[h] = groups[h] || []).push(row(t,i,[past?"past":"",isNext?"next":"",i===pick?"pick":""].join(" "),tags));
+  });
+  const keys = Object.keys(groups);
+  $("list").innerHTML = keys.length
+    ? keys.map(h=>`<section class="hg" id="hg-${h}"><h3>${pad(h)}:00</h3><ul>${groups[h].join("")}</ul></section>`).join("")
+    : `<div class="empty">That was the last train today.</div>`;
+  const tg = $("toggle");
+  tg.hidden = !(isToday && pastCount>0);
+  tg.textContent = state.showPast ? "Hide earlier" : `Show ${pastCount} earlier`;
+}
+
+function render(x){
+  document.documentElement.setAttribute("data-dir", state.dir);
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if(tc) tc.setAttribute("content", getComputedStyle(document.documentElement).getPropertyValue("--bg").trim());
+  controls(x);
+  hero(x);
+  const pick = planner(x);
+  timeline(x);
+  listView(x,pick);
+  lastSig = sigOf(x);
+}
+function tick(){
+  const x = computeCtx();
+  if(sigOf(x)!==lastSig) render(x); else count(x);
+}
+
+$("live").onclick = () => { state.live=!state.live; state.showPast=false; if(state.live) state.lastToday=null; save(); go(); };
+$("direct").onclick = () => { state.direct=!state.direct; save(); go(); };
+$("toggle").onclick = () => { state.showPast=!state.showPast; go(); };
+$("by").oninput = e => { state.by = e.target.value; go(); };
+$("by-clear").onclick = () => { state.by=""; $("by").value=""; go(); };
+
+state.day = keyOf(clock().wd);
+go();
+setInterval(tick, 1000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) tick(); });
+</script>
+
+</body>
+</html>
